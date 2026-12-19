@@ -1,0 +1,195 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Validation Blueprint: UserProfile (strictly blocks isPremium/role/tier shadow fields)
+    function isValidUserProfile(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string
+        && data.displayName.size() >= 1 && data.displayName.size() <= 64
+        && data.handle is string
+        && data.handle.size() >= 2 && data.handle.size() <= 32
+        && data.handle.matches('^[a-zA-Z0-9_\\-.]+$')
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 280))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && data.preferredTheme is string
+        && data.preferredTheme in ['local', 'royal']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UserSettings
+    function isValidUserSettings(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.reducedMotion is bool
+        && data.particleDensity is string
+        && data.particleDensity in ['low', 'medium', 'high']
+        && data.soundEffects is bool
+        && data.notificationsEnabled is bool
+        && data.messageHighlight is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ChatMessage
+    function isValidChatMessage(data, channelId) {
+      return data.channelId is string
+        && data.channelId == channelId
+        && data.channelId.size() >= 1 && data.channelId.size() <= 64
+        && data.channelId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.senderUid is string
+        && data.senderUid == request.auth.uid
+        && data.senderUid.size() >= 1 && data.senderUid.size() <= 128
+        && data.senderUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.senderName is string
+        && data.senderName.size() >= 1 && data.senderName.size() <= 64
+        && data.body is string
+        && data.body.size() >= 1 && data.body.size() <= 1000
+        && data.themeOrigin is string
+        && data.themeOrigin in ['local', 'royal']
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: NotificationItem
+    function isValidNotification(data) {
+      return data.userId is string
+        && data.userId == request.auth.uid
+        && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.title is string
+        && data.title.size() >= 1 && data.title.size() <= 80
+        && data.body is string
+        && data.body.size() >= 1 && data.body.size() <= 240
+        && data.category is string
+        && data.category in ['message', 'system', 'security']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // User display profiles (owner-isolated; zero client-writable privilege fields)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'handle', 'preferredTheme', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'handle', 'bio', 'photoURL', 'preferredTheme', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'bio', 'photoURL', 'preferredTheme', 'updatedAt']);
+      allow delete: if false;
+
+      // User preferences subcollection (Master Gate checks parent profile exists)
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(settingId)
+          && settingId == 'preferences'
+          && isVerifiedUser()
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'reducedMotion', 'particleDensity', 'soundEffects', 'notificationsEnabled', 'messageHighlight', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'reducedMotion', 'particleDensity', 'soundEffects', 'notificationsEnabled', 'messageHighlight', 'updatedAt'])
+          && isValidUserSettings(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(settingId)
+          && settingId == 'preferences'
+          && isVerifiedUser()
+          && isOwner(userId)
+          && isValidUserSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reducedMotion', 'particleDensity', 'soundEffects', 'notificationsEnabled', 'messageHighlight', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if false;
+      }
+    }
+
+    // Messaging channels: authenticated users can read channel messages and create their own
+    match /channels/{channelId}/messages/{messageId} {
+      allow get: if isValidId(channelId) && isValidId(messageId) && isSignedIn() && channelId in ['global', 'royal-lounge', 'design-lab'];
+      allow list: if isSignedIn() && resource.data.channelId in ['global', 'royal-lounge', 'design-lab'];
+      allow create: if isValidId(channelId)
+        && isValidId(messageId)
+        && channelId in ['global', 'royal-lounge', 'design-lab']
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['channelId', 'senderUid', 'senderName', 'body', 'themeOrigin', 'createdAt'])
+        && incoming().keys().hasOnly(['channelId', 'senderUid', 'senderName', 'body', 'themeOrigin', 'createdAt'])
+        && isValidChatMessage(incoming(), channelId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(channelId) && isValidId(messageId) && isVerifiedUser() && existing().senderUid == request.auth.uid;
+    }
+
+    // Private owner-scoped notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(notificationId)
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['userId', 'title', 'body', 'category', 'read', 'createdAt'])
+        && incoming().keys().hasOnly(['userId', 'title', 'body', 'category', 'read', 'createdAt'])
+        && isValidNotification(incoming())
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isVerifiedUser()
+        && isValidNotification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().title == existing().title
+        && incoming().body == existing().body
+        && incoming().category == existing().category
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notificationId) && isVerifiedUser() && existing().userId == request.auth.uid;
+    }
+  }
+}

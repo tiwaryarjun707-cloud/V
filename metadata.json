@@ -1,0 +1,6 @@
+{
+  "name": "V — Royal Premium Experience",
+  "description": "Futuristic dual-theme messaging kingdom featuring V Premium (Royal Edition), V Local (Original Edition), the Aura 3D scrolling showcase, and server-verified secret premium activation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

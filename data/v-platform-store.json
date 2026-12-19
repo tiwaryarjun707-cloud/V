@@ -1,0 +1,45 @@
+{
+  "accounts": {
+    "JgK2M92EJIazd6q0aIeSA5GxQEn1": {
+      "uid": "JgK2M92EJIazd6q0aIeSA5GxQEn1",
+      "email": "amittiwary008@gmail.com",
+      "isPremium": false,
+      "tier": "local",
+      "badge": null,
+      "activatedAt": null,
+      "failedAttempts": [
+        1797663950576,
+        1797664010540
+      ],
+      "lockedUntil": null
+    }
+  },
+  "history": [
+    {
+      "id": "act-a997c750-3818-4223-9de8-4e4b49d50d0b",
+      "uid": "JgK2M92EJIazd6q0aIeSA5GxQEn1",
+      "email": "amittiwary008@gmail.com",
+      "status": "invalid",
+      "timestamp": "2026-12-19T07:05:50.576Z",
+      "detail": "Invalid code entered (4 attempts remaining)."
+    },
+    {
+      "id": "act-5509eae2-05de-4179-9457-9cdab4e60fc6",
+      "uid": "JgK2M92EJIazd6q0aIeSA5GxQEn1",
+      "email": "amittiwary008@gmail.com",
+      "status": "invalid",
+      "timestamp": "2026-12-19T07:06:50.540Z",
+      "detail": "Invalid code entered (3 attempts remaining)."
+    }
+  ],
+  "royalBroadcasts": [
+    {
+      "id": "rb-seed-1",
+      "uid": "system-sovereign",
+      "senderName": "V Royal Concierge",
+      "message": "The Royal Lounge is live. Verified Crown members may broadcast gilded dispatches visible across the kingdom.",
+      "createdAt": "2026-12-19T06:23:33.558Z"
+    }
+  ],
+  "inquiries": []
+}
